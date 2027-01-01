@@ -2,91 +2,102 @@
 
 import { useMemo, useState } from "react";
 
-const modules = [
-  { id: "dashboard", name: "Dashboard", icon: "▦", group: "Overview" },
-  { id: "customers", name: "Customers", icon: "♙", group: "Operations" },
-  { id: "vehicles", name: "Vehicles", icon: "▱", group: "Operations" },
-  { id: "estimators", name: "Smart Estimator", icon: "⌁", group: "Operations" },
-  { id: "quotations", name: "Quotations", icon: "▤", group: "Operations" },
-  { id: "jobs", name: "Job Orders", icon: "⚒", group: "Operations" },
-  { id: "history", name: "Job History", icon: "◷", group: "Operations" },
-  { id: "inventory", name: "Inventory", icon: "▣", group: "Operations" },
-  { id: "invoices", name: "Invoices & Payments", icon: "▧", group: "Finance" },
-  { id: "expenses", name: "Expenses", icon: "↘", group: "Finance" },
-  { id: "accounting", name: "Accounting", icon: "◎", group: "Finance" },
-  { id: "staff", name: "Staff Management", icon: "♧", group: "Administration" },
-  { id: "reports", name: "Reports & Performance", icon: "▥", group: "Administration" },
-  { id: "settings", name: "Settings", icon: "⚙", group: "Administration" }
-];
+type Row = { id: string; name: string; detail: string; status: string; amount?: string };
+const nav = [
+  { group: "Overview", items: [["dashboard","Dashboard","▦"]] },
+  { group: "Workshop", items: [["customers","Customers","♙"],["vehicles","Vehicles","▱"],["estimators","Smart Estimator","⌁"],["quotations","Quotations","▤"],["jobs","Job Orders","⚒"],["history","Job History","◷"],["inventory","Inventory","▣"]] },
+  { group: "Finance", items: [["invoices","Invoices & Payments","▧"],["expenses","Expenses","↘"],["accounting","Accounting","◎"]] },
+  { group: "People & Insights", items: [["staff","Staff Management","♧"],["reports","Reports & Performance","▥"]] },
+  { group: "System", items: [["settings","Settings","⚙"]] }
+] as const;
+const emptyRows: Row[] = [];
+const money = (n: number) => "AED " + n.toLocaleString("en-AE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const today = () => new Date().toISOString().slice(0,10);
 
-const stats = [
-  { label: "Customers", value: "0", note: "Registered customers", icon: "♙" },
-  { label: "Active Job Orders", value: "0", note: "Currently in workshop", icon: "⚒" },
-  { label: "Pending Quotations", value: "0", note: "Awaiting customer decision", icon: "▤" },
-  { label: "Outstanding Balance", value: "AED 0.00", note: "Unpaid invoices", icon: "▧" }
-];
+function Field({label,placeholder,type="text"}:{label:string;placeholder?:string;type?:string}) {
+  return <label className="field"><span>{label}</span><input type={type} placeholder={placeholder || "Enter " + label.toLowerCase()} /></label>;
+}
+function SelectField({label,options}:{label:string;options:string[]}) {
+  return <label className="field"><span>{label}</span><select defaultValue=""><option value="" disabled>Select {label.toLowerCase()}</option>{options.map(x=><option key={x}>{x}</option>)}</select></label>;
+}
+function Panel({title,sub,action,children}:{title:string;sub?:string;action?:React.ReactNode;children:React.ReactNode}) {
+  return <section className="panel"><div className="panel-head"><div><h3>{title}</h3>{sub&&<p>{sub}</p>}</div>{action}</div>{children}</section>;
+}
+function Table({headers,rows,empty="No records found. Add your first record to get started."}:{headers:string[];rows:string[][];empty?:string}) {
+  return <div className="table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>):<tr><td colSpan={headers.length}><div className="table-empty"><span className="empty-symbol">▤</span><b>{empty}</b><small>Records will appear here when added.</small></div></td></tr>}</tbody></table></div>;
+}
+function Status({children}:{children:string}) { return <span className={"status " + children.toLowerCase().replaceAll(" ","-")}>{children}</span>; }
 
 export default function Home() {
-  const [active, setActive] = useState("dashboard");
-  const [search, setSearch] = useState("");
-  const activeModule = modules.find((item) => item.id === active) ?? modules[0];
-  const filtered = useMemo(
-    () => modules.filter((item) => item.name.toLowerCase().includes(search.toLowerCase())),
-    [search]
-  );
+  const [active,setActive]=useState("dashboard");
+  const [search,setSearch]=useState("");
+  const [showForm,setShowForm]=useState(false);
+  const [toast,setToast]=useState("");
+  const [customers,setCustomers]=useState<Row[]>(emptyRows);
+  const [vehicles,setVehicles]=useState<Row[]>(emptyRows);
+  const [staff,setStaff]=useState<Row[]>(emptyRows);
+  const [customerName,setCustomerName]=useState("");
+  const [customerPhone,setCustomerPhone]=useState("");
+  const [service,setService]=useState("PDR");
+  const [vehicleType,setVehicleType]=useState("Sedan");
+  const [estItems,setEstItems]=useState<string[]>([]);
+  const [discount,setDiscount]=useState("0");
+  const [quotationName,setQuotationName]=useState("");
+  const [quotationRows,setQuotationRows]=useState<Row[]>([]);
+  const [jobRows,setJobRows]=useState<Row[]>([]);
+  const [expenseRows,setExpenseRows]=useState<Row[]>([]);
+  const [inventoryRows,setInventoryRows]=useState<Row[]>([]);
+  const [invoiceRows,setInvoiceRows]=useState<Row[]>([]);
+  const [modalTitle,setModalTitle]=useState("");
+  const [modalKind,setModalKind]=useState("");
+  const [formValues,setFormValues]=useState<Record<string,string>>({});
+  const activeName=nav.flatMap(g=>g.items).find(i=>i[0]===active)?.[1] || "Dashboard";
+  const allItems=nav.flatMap(g=>g.items);
+  const visibleNav=useMemo(()=>nav.map(g=>({...g,items:g.items.filter(i=>i[1].toLowerCase().includes(search.toLowerCase()))})).filter(g=>g.items.length),[search]);
+  const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(""),2800)};
+  const openForm=(kind:string,title:string)=>{setModalKind(kind);setModalTitle(title);setFormValues({});setShowForm(true)};
+  const saveGeneric=()=>{
+    const v=formValues;
+    if(modalKind==="customer" && v.name) setCustomers(old=>[...old,{id:"CUS-"+String(old.length+1).padStart(4,"0"),name:v.name,detail:v.phone||v.email||"—",status:"Active"}]);
+    if(modalKind==="vehicle" && v.plate) setVehicles(old=>[...old,{id:"VEH-"+String(old.length+1).padStart(4,"0"),name:v.make+" "+v.model,detail:v.plate+" · "+(v.year||""),status:"Active"}]);
+    if(modalKind==="staff" && v.name) setStaff(old=>[...old,{id:"STF-"+String(old.length+1).padStart(3,"0"),name:v.name,detail:v.department||"—",status:"Active"}]);
+    if(modalKind==="expense" && v.description) setExpenseRows(old=>[...old,{id:"EXP-"+String(old.length+1).padStart(4,"0"),name:v.description,detail:v.category||"General",status:"Recorded",amount:v.amount||"0"}]);
+    if(modalKind==="inventory" && v.item) setInventoryRows(old=>[...old,{id:"INV-"+String(old.length+1).padStart(4,"0"),name:v.item,detail:v.sku||"—",status:"In Stock",amount:v.quantity||"0"}]);
+    if(modalKind==="invoice" && v.customer) setInvoiceRows(old=>[...old,{id:"FRI-"+String(old.length+1).padStart(4,"0"),name:v.customer,detail:v.due||today(),status:"Unpaid",amount:v.amount||"0"}]);
+    setShowForm(false);notify("Saved in this preview session. Database connection is not active yet.");
+  };
+  const addEstimate=()=>{setEstItems(old=>old.includes(service)?old:[...old,service]);notify(service+" added to estimate");};
+  const estimateTotal=estItems.reduce((n,s)=>n+(s==="PDR"?250:s==="Painting"?600:350),0);
+  const discounted=estimateTotal-Math.max(0,Number(discount)||0);
 
-  return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">FR</div>
-          <div><strong>FALCON REVIVE</strong><span>ERP PORTAL</span></div>
-        </div>
-        <div className="workspace-label">WORKSPACE</div>
-        <div className="nav-search"><span>⌕</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a module..." /></div>
-        <nav className="navigation">
-          {["Overview", "Operations", "Finance", "Administration"].map((group) => {
-            const items = filtered.filter((item) => item.group === group);
-            if (!items.length) return null;
-            return <div className="nav-group" key={group}>
-              <div className="nav-heading">{group}</div>
-              {items.map((item) => <button key={item.id} className={active === item.id ? "nav-item active" : "nav-item"} onClick={() => setActive(item.id)}>
-                <span className="nav-icon">{item.icon}</span><span>{item.name}</span>
-              </button>)}
-            </div>;
-          })}
-        </nav>
-        <div className="sidebar-bottom"><div className="status-dot" /> Preview workspace <span className="version">v1.0</span></div>
-      </aside>
+  const headerActions=<><button className="btn secondary" onClick={()=>notify("Export will be enabled after reports are connected.")}>↓ Export</button><button className="btn primary" onClick={()=>openForm(active==="customers"?"customer":active==="vehicles"?"vehicle":active==="staff"?"staff":active==="expenses"?"expense":active==="inventory"?"inventory":active==="invoices"?"invoice":"generic","New "+activeName.replace(/s$/,""))}>＋ New {active==="estimators"?"Estimate":active==="jobs"?"Job Order":active==="quotations"?"Quotation":active==="invoices"?"Invoice":active==="staff"?"Staff":active==="customers"?"Customer":active==="vehicles"?"Vehicle":active==="inventory"?"Item":active==="expenses"?"Expense":"Record"}</button></>;
 
-      <section className="main-area">
-        <header className="topbar">
-          <div className="breadcrumb">Falcon Revive <span>/</span> {activeModule.name}</div>
-          <div className="top-actions"><span className="preview-pill">DEMO PREVIEW</span><div className="avatar">FR</div></div>
-        </header>
-        <div className="page-content">
-          <div className="welcome-row">
-            <div><div className="eyebrow">WORKSHOP MANAGEMENT SYSTEM</div><h1>{active === "dashboard" ? "Good day, Admin" : activeModule.name}</h1><p>{active === "dashboard" ? "Here’s an overview of your workshop operations." : "Manage and monitor your " + activeModule.name.toLowerCase() + " in one place."}</p></div>
-            <div className="date-chip"><span>◷</span> {new Intl.DateTimeFormat("en-AE", { dateStyle: "full" }).format(new Date())}</div>
-          </div>
+  const renderContent=()=>{
+    if(active==="dashboard") return <>
+      <div className="welcome-row"><div><div className="eyebrow">WORKSHOP MANAGEMENT SYSTEM</div><h1>Good day, Admin</h1><p>Here’s your workshop overview. Start adding records to populate your dashboard.</p></div><div className="date-chip">◷ &nbsp;{new Intl.DateTimeFormat("en-AE",{dateStyle:"full"}).format(new Date())}</div></div>
+      <div className="section-title"><div><h2>Business Overview</h2><p>Summary of workshop operations and finance</p></div><span className="neutral-tag">All branches</span></div>
+      <div className="stats-grid">{[{label:"Customers",value:String(customers.length),note:"Registered customers",icon:"♙"},{label:"Active Job Orders",value:String(jobRows.length),note:"Currently in workshop",icon:"⚒"},{label:"Pending Quotations",value:String(quotationRows.length),note:"Awaiting customer decision",icon:"▤"},{label:"Outstanding Balance",value:money(invoiceRows.filter(x=>x.status==="Unpaid").reduce((a,x)=>a+Number(x.amount||0),0)),note:"Unpaid invoices",icon:"▧"}].map(x=><div className="stat-card" key={x.label}><div className="stat-top"><span>{x.label}</span><span className="stat-icon">{x.icon}</span></div><div className="stat-value">{x.value}</div><div className="stat-note">{x.note}</div></div>)}</div>
+      <div className="dashboard-grid"><Panel title="Workshop Activity" sub="Job order status summary"><div className="activity-list">{["Open","In Progress","On Hold","Completed"].map(s=><div key={s}><span><i className={"legend "+s.toLowerCase().replace(" ","-")}/>{s}</span><b>{jobRows.filter(x=>x.status===s).length}</b></div>)}</div></Panel><Panel title="Quick Actions" sub="Common tasks and shortcuts"><div className="quick-actions">{[["customers","♙","Add Customer","Register a customer profile"],["estimators","⌁","New Estimate","Prepare a service estimate"],["quotations","▤","Create Quotation","Prepare a customer quotation"],["jobs","⚒","Create Job Order","Open a workshop job"]].map(x=><button key={x[0]} onClick={()=>setActive(x[0])}><span>{x[1]}</span><div><strong>{x[2]}</strong><small>{x[3]}</small></div><b>→</b></button>)}</div></Panel></div>
+      <Panel title="Recent Activity" sub="Latest records across your workshop"><Table headers={["Reference","Activity","Date","Status"]} rows={[...quotationRows.slice(-3).map(x=>[x.id,"Quotation · "+x.name,today(),x.status]),...jobRows.slice(-3).map(x=>[x.id,"Job order · "+x.name,today(),x.status])]} /></Panel>
+    </>;
+    if(active==="customers") return <><PageIntro title="Customer Management" sub="Maintain customer profiles, contact details and service history." action={headerActions}/><div className="stats-grid compact">{[{label:"Total Customers",value:customers.length},{label:"Active Customers",value:customers.filter(x=>x.status==="Active").length},{label:"New This Month",value:customers.length}].map(x=><div className="stat-card" key={x.label}><div className="stat-top">{x.label}</div><div className="stat-value">{x.value}</div></div>)}</div><Panel title="Customer Directory" sub="Search and manage your customer database"><Table headers={["Customer ID","Customer Name","Phone / Email","Status","Actions"]} rows={customers.map(x=>[x.id,x.name,x.detail,<Status>{x.status}</Status>,"View · Edit"])}/></Panel></>;
+    if(active==="vehicles") return <><PageIntro title="Vehicle Management" sub="Vehicle profiles, registration details and repair history." action={headerActions}/><Panel title="Registered Vehicles" sub="All customer vehicles"><Table headers={["Vehicle ID","Make & Model","Plate / Year","Status","Actions"]} rows={vehicles.map(x=>[x.id,x.name,x.detail,<Status>{x.status}</Status>,"View · Edit"])}/></Panel></>;
+    if(active==="estimators") return <><PageIntro title="Smart Estimator" sub="Prepare service estimates for PDR, painting, polishing and detailing."/><div className="form-layout"><Panel title="Customer & Vehicle" sub="Select or enter the vehicle before estimating"><div className="form-grid"><Field label="Customer name" placeholder="Search customer"/><Field label="Contact number" placeholder="+971"/><SelectField label="Vehicle category" options={["Economic","Normal","Luxury"]}/><SelectField label="Vehicle type" options={["Sedan","SUV","Coupe","Pickup","Van"]}/><Field label="Make" placeholder="e.g. Toyota"/><Field label="Model" placeholder="e.g. Camry"/><Field label="Year" placeholder="2022"/><Field label="Plate number" placeholder="Dubai plate"/></div></Panel><Panel title="Service Estimator" sub="Choose a service and add it to the combined quotation"><div className="service-cards">{["PDR","Painting","Polishing & Detailing"].map((s,i)=><button key={s} className={service===(i===2?"Polishing":s)?"service-card selected":"service-card"} onClick={()=>setService(i===2?"Polishing":s)}><span>{["⌁","◈","✧"][i]}</span><b>{s}</b><small>{["Paintless dent repair","Panel painting and refinishing","Polishing, detailing and wet sanding"][i]}</small></button>)}</div><div className="form-grid"><SelectField label="Service item" options={service==="PDR"?["Small dent 1–5 cm","Medium dent","Large dent","Multiple dents"]:service==="Painting"?["Roof","Hood / Bonnet","Front Fender","Front Bumper","Front Door","Rear Door","Quarter Panel","Trunk Lid / Tailgate","Rear Bumper"]:["Polishing","Interior Detailing","Exterior Detailing","Wet Sanding","Ceramic Coating"]}/><Field label="Quantity" placeholder="1" type="number"/><Field label="Unit price (AED)" placeholder="Enter price" type="number"/><Field label="Technician hours" placeholder="Optional" type="number"/></div><button className="btn primary" onClick={addEstimate}>＋ Save to total</button><div className="estimate-total"><div><b>Combined estimate</b><small>{estItems.length?estItems.join(" + "):"No services added yet"}</small></div><strong>{money(estimateTotal)}</strong></div><div className="form-grid"><Field label="Discount (AED)" placeholder="0" type="number"/><div className="total-box"><span>Total before VAT</span><b>{money(discounted)}</b></div></div><p className="helper">Indicative preview values only. Final pricing must be entered and confirmed by staff.</p></Panel></div></>;
+    if(active==="quotations") return <><PageIntro title="Quotations" sub="Create, review, print and share customer quotations." action={headerActions}/><div className="filter-row"><input placeholder="⌕ Search quotation or customer"/><select><option>All statuses</option><option>Draft</option><option>Sent</option><option>Approved</option><option>Declined</option></select><span className="neutral-tag">Number format: FR-YYYYMMDD-01</span></div><Panel title="Quotation Register" sub="All estimates and customer offers"><Table headers={["Quotation No.","Customer","Date","Total (AED)","Status","Actions"]} rows={quotationRows.map(x=>[x.id,x.name,today(),x.amount||"0.00",<Status>{x.status}</Status>,"Open · Print · Share"])}/></Panel></>;
+    if(active==="jobs"||active==="history") return <><PageIntro title={active==="jobs"?"Job Order Management":"Job Order History"} sub={active==="jobs"?"Track workshop work, assigned technicians and job progress.":"Review completed and cancelled workshop jobs."} action={headerActions}/><div className="stats-grid compact">{["Open","In Progress","On Hold","Completed"].map(s=><div className="stat-card" key={s}><div className="stat-top">{s}</div><div className="stat-value">{jobRows.filter(x=>x.status===s).length}</div></div>)}</div><Panel title={active==="jobs"?"Workshop Job Orders":"Historical Job Orders"} sub="Job tracking and status"><Table headers={["Job No.","Customer / Vehicle","Assigned Technician","Status","Timer","Actions"]} rows={jobRows.filter(x=>active==="jobs"?x.status!=="Completed":x.status==="Completed").map(x=>[x.id,x.name,x.detail,<Status>{x.status}</Status>,"00:00:00","Open · Pause · Finish"])}/></Panel><div className="note-box">Job workflow: Open → In Progress → On Hold / Completed. Completed jobs should be locked from editing.</div></>;
+    if(active==="inventory") return <><PageIntro title="Inventory Management" sub="Monitor materials, spare parts, stock movements and balances." action={headerActions}/><div className="stats-grid compact">{[{label:"Inventory Items",value:inventoryRows.length},{label:"Low Stock",value:0},{label:"Stock Value",value:money(0)}].map(x=><div className="stat-card" key={x.label}><div className="stat-top">{x.label}</div><div className="stat-value">{x.value}</div></div>)}</div><Panel title="Inventory Register" sub="Parts and consumables"><Table headers={["Item Code","Item / Material","On Hand","Stock Status","Actions"]} rows={inventoryRows.map(x=>[x.id,x.name,x.amount||"0",<Status>In Stock</Status>,"View · Stock In · Stock Out"])}/></Panel></>;
+    if(active==="invoices") return <><PageIntro title="Invoices & Payments" sub="Issue invoices, record collections and monitor outstanding balances." action={headerActions}/><div className="stats-grid compact">{[{label:"Total Invoiced",value:money(invoiceRows.reduce((a,x)=>a+Number(x.amount||0),0))},{label:"Collected",value:money(0)},{label:"Outstanding",value:money(invoiceRows.filter(x=>x.status==="Unpaid").reduce((a,x)=>a+Number(x.amount||0),0))}].map(x=><div className="stat-card" key={x.label}><div className="stat-top">{x.label}</div><div className="stat-value">{x.value}</div></div>)}</div><Panel title="Invoice Register" sub="Invoices and payment status"><Table headers={["Invoice No.","Customer","Due Date","Amount (AED)","Status","Actions"]} rows={invoiceRows.map(x=>[x.id,x.name,x.detail,x.amount||"0",<Status>{x.status}</Status>,"View · Record Payment"])}/></Panel></>;
+    if(active==="expenses") return <><PageIntro title="Expense Management" sub="Record operating costs and track spending by category." action={headerActions}/><div className="stats-grid compact"><div className="stat-card"><div className="stat-top">Recorded Expenses</div><div className="stat-value">{expenseRows.length}</div></div><div className="stat-card"><div className="stat-top">Total Expenses</div><div className="stat-value">{money(expenseRows.reduce((a,x)=>a+Number(x.amount||0),0))}</div></div></div><Panel title="Expense Register" sub="All recorded expenses"><Table headers={["Expense ID","Description","Category","Amount (AED)","Status"]} rows={expenseRows.map(x=>[x.id,x.name,x.detail,x.amount||"0",<Status>{x.status}</Status>])}/></Panel></>;
+    if(active==="accounting") return <><PageIntro title="Accounting & Finance" sub="Financial position, account balances and journal activity." action={<button className="btn secondary" onClick={()=>notify("Financial reports will be available after accounting setup.")}>↓ Financial Reports</button>}/><div className="stats-grid">{[{label:"Total Income",value:money(0),note:"Posted income"},{label:"Total Expenses",value:money(expenseRows.reduce((a,x)=>a+Number(x.amount||0),0)),note:"Recorded expenses"},{label:"Net Position",value:money(-expenseRows.reduce((a,x)=>a+Number(x.amount||0),0)),note:"Income less expenses"},{label:"Unposted Journals",value:"0",note:"Awaiting posting"}].map(x=><div className="stat-card" key={x.label}><div className="stat-top">{x.label}</div><div className="stat-value">{x.value}</div><div className="stat-note">{x.note}</div></div>)}</div><div className="dashboard-grid"><Panel title="Chart of Accounts" sub="Account groups"><Table headers={["Account Code","Account Name","Type","Balance"]} rows={[]}/></Panel><Panel title="Journal Entries" sub="Manual and system journals"><Table headers={["Journal No.","Date","Description","Status"]} rows={[]}/></Panel></div></>;
+    if(active==="staff") return <><PageIntro title="Staff Management" sub="Manage employee profiles, departments and assigned roles." action={headerActions}/><Panel title="Employee Directory" sub="Staff profiles and department assignments"><Table headers={["Staff ID","Employee","Department","Status","Actions"]} rows={staff.map(x=>[x.id,x.name,x.detail,<Status>{x.status}</Status>,"View · Edit"])}/></Panel></>;
+    if(active==="reports") return <><PageIntro title="Reports & Performance" sub="Review sales, service activity, staff productivity and commissions." action={<button className="btn secondary" onClick={()=>notify("Report export will be available after data integration.")}>↓ Export Report</button>}/><div className="stats-grid">{[{label:"Confirmed Sales",value:money(0),note:"Admin and customer confirmed"},{label:"Monthly Target",value:money(5000),note:"Configurable target"},{label:"Jobs Completed",value:jobRows.filter(x=>x.status==="Completed").length,note:"Workshop output"},{label:"Staff Members",value:staff.length,note:"Active staff profiles"}].map(x=><div className="stat-card" key={x.label}><div className="stat-top">{x.label}</div><div className="stat-value">{x.value}</div><div className="stat-note">{x.note}</div></div>)}</div><div className="dashboard-grid"><Panel title="Sales Performance" sub="Monthly confirmed sales"><div className="chart-placeholder"><span>▥</span><b>No sales data yet</b><small>Performance chart will populate when sales are recorded.</small></div></Panel><Panel title="Staff Leaderboard" sub="Commission and target performance"><Table headers={["Rank","Staff","Confirmed Sales","Commission"]} rows={[]}/></Panel></div></>;
+    return <><PageIntro title="System Settings" sub="Configure company details, document numbering, tax and application preferences."/><div className="settings-grid"><Panel title="Company Profile" sub="Business identity on documents"><div className="form-grid"><Field label="Company name" placeholder="Falcon Revive Auto Denting & Painting LLC"/><Field label="TRN" placeholder="Tax registration number"/><Field label="Phone" placeholder="+971"/><Field label="Email" placeholder="company email"/><Field label="Address" placeholder="Dubai, UAE"/><Field label="Currency" placeholder="AED"/></div><button className="btn primary" onClick={()=>notify("Settings saved for preview only.")}>Save Company Profile</button></Panel><Panel title="Quotation & Tax Settings" sub="Document numbering and tax defaults"><div className="form-grid"><Field label="Quotation prefix" placeholder="FR"/><Field label="Next sequence" placeholder="01"/><Field label="VAT rate (%)" placeholder="5"/><SelectField label="Default validity" options={["7 days","14 days","30 days"]}/></div><button className="btn primary" onClick={()=>notify("Settings saved for preview only.")}>Save Preferences</button></Panel><Panel title="System Preferences" sub="Portal configuration"><div className="settings-options">{["Enable activity log","Require approval before confirming sales","Lock completed job orders","Enable WhatsApp sharing","Use 24-hour job timers"].map((x,i)=><label key={x}><span>{x}</span><input type="checkbox" defaultChecked={i!==1}/></label>)}</div></Panel></div></>;
+  };
 
-          {active === "dashboard" ? <>
-            <div className="section-title"><div><h2>Business Overview</h2><p>Live totals will appear here once records are added.</p></div><span className="neutral-tag">All branches</span></div>
-            <div className="stats-grid">{stats.map((stat) => <div className="stat-card" key={stat.label}><div className="stat-top"><span>{stat.label}</span><span className="stat-icon">{stat.icon}</span></div><div className="stat-value">{stat.value}</div><div className="stat-note">{stat.note}</div></div>)}</div>
-            <div className="dashboard-grid">
-              <div className="panel"><div className="panel-head"><div><h3>Workshop Activity</h3><p>Job order status summary</p></div><span className="panel-icon">⚒</span></div><div className="empty-state"><div className="empty-symbol">▤</div><strong>No job orders yet</strong><span>New job orders will be summarized here.</span></div></div>
-              <div className="panel"><div className="panel-head"><div><h3>Quick Actions</h3><p>Common tasks and shortcuts</p></div></div><div className="quick-actions">
-                <button onClick={() => setActive("customers")}><span>♙</span><div><strong>Add Customer</strong><small>Register a customer profile</small></div><b>→</b></button>
-                <button onClick={() => setActive("estimators")}><span>⌁</span><div><strong>New Estimate</strong><small>Prepare a service estimate</small></div><b>→</b></button>
-                <button onClick={() => setActive("quotations")}><span>▤</span><div><strong>Create Quotation</strong><small>Prepare a customer quotation</small></div><b>→</b></button>
-                <button onClick={() => setActive("jobs")}><span>⚒</span><div><strong>Create Job Order</strong><small>Open a workshop job</small></div><b>→</b></button>
-              </div></div>
-            </div>
-            <div className="panel recent-panel"><div className="panel-head"><div><h3>Recent Transactions</h3><p>Latest invoices, payments and expenses</p></div><button className="text-button" onClick={() => setActive("accounting")}>View accounting →</button></div><div className="table-empty">No transactions recorded.</div></div>
-          </> : <div className="module-panel"><div className="module-symbol">{activeModule.icon}</div><h2>{activeModule.name}</h2><p>This module is included in the ERP build plan. Its data-entry screens, validation, and database actions will be added in the next implementation stage.</p><div className="module-checklist"><span>✓ Module navigation ready</span><span>✓ ERP workspace layout ready</span><span>◷ Forms and database workflows pending</span></div><button className="primary-button" onClick={() => setActive("dashboard")}>Return to dashboard</button></div>}
-          <footer>© {new Date().getFullYear()} Falcon Revive Auto Denting &amp; Painting LLC <span>Internal ERP workspace</span></footer>
-        </div>
-      </section>
-    </main>
-  );
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark">FR</div><div><strong>FALCON REVIVE</strong><span>ERP PORTAL</span></div></div><div className="workspace-label">WORKSPACE</div><div className="nav-search"><span>⌕</span><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find a module..."/></div><nav className="navigation">{visibleNav.map(g=><div className="nav-group" key={g.group}><div className="nav-heading">{g.group}</div>{g.items.map(item=><button key={item[0]} className={active===item[0]?"nav-item active":"nav-item"} onClick={()=>setActive(item[0])}><span className="nav-icon">{item[2]}</span><span>{item[1]}</span></button>)}</div>)}</nav><div className="sidebar-bottom"><i className="status-dot"/> Preview workspace <span className="version">v1.0</span></div></aside>
+  <section className="main-area"><header className="topbar"><div className="breadcrumb">Falcon Revive <span>/</span> {activeName}</div><div className="top-actions"><span className="preview-pill">DEMO PREVIEW</span><button className="help-button" onClick={()=>notify("Preview mode: data is stored only in this browser session.")}>?</button><div className="avatar">FR</div></div></header><div className="page-content">{active!=="dashboard"&&active!=="settings"&&<div className="page-toolbar"><div className="eyebrow">FALCON REVIVE ERP</div>{active!=="estimators"&&active!=="accounting"&&active!=="reports"&&<div>{headerActions}</div>}</div>}{renderContent()}<footer>© {new Date().getFullYear()} Falcon Revive Auto Denting &amp; Painting LLC <span>Internal ERP workspace · Preview only</span></footer></div></section>
+  {showForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}><div className="modal"><div className="modal-head"><div><div className="eyebrow">NEW RECORD</div><h2>{modalTitle}</h2></div><button className="close-button" onClick={()=>setShowForm(false)}>×</button></div><div className="modal-fields">{(modalKind==="customer"?[["name","Customer name"],["phone","Contact number"],["email","Email address"],["address","Address"]]:modalKind==="vehicle"?[["make","Make"],["model","Model"],["year","Year"],["plate","Plate number"],["customer","Customer name"]]:modalKind==="staff"?[["name","Employee name"],["department","Department"],["role","Position"],["phone","Contact number"]]:modalKind==="expense"?[["description","Description"],["category","Category"],["amount","Amount (AED)"],["date","Date"]]:modalKind==="inventory"?[["item","Item name"],["sku","Item code"],["quantity","Opening quantity"],["cost","Unit cost (AED)"]]:modalKind==="invoice"?[["customer","Customer name"],["amount","Amount (AED)"],["due","Due date"]]:[["name","Name"],["description","Description"]]).map(([key,label])=><label className="field" key={key}><span>{label}</span><input value={formValues[key]||""} onChange={e=>setFormValues(v=>({...v,[key]:e.target.value}))} placeholder={"Enter "+label.toLowerCase()} /></label>)}</div><div className="modal-actions"><button className="btn secondary" onClick={()=>setShowForm(false)}>Cancel</button><button className="btn primary" onClick={saveGeneric}>Save record</button></div><p className="helper">Preview only — records are temporary and are not saved to the live database.</p></div></div>}
+  {toast&&<div className="toast">✓ &nbsp;{toast}</div>}</main>;
 }
+
+function PageIntro({title,sub,action}:{title:string;sub:string;action?:React.ReactNode}){return <div className="module-intro"><div><div className="eyebrow">WORKSHOP MANAGEMENT</div><h1>{title}</h1><p>{sub}</p></div>{action&&<div className="intro-actions">{action}</div>}</div>}
