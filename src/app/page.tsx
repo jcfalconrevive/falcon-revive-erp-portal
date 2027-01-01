@@ -7,7 +7,7 @@ type NavItem = readonly [id: string, label: string, icon: string];
 const nav: { group: string; items: NavItem[] }[] = [
   { group: "Overview", items: [["dashboard","Dashboard","▦"]] },
   { group: "Workshop", items: [["customers","Customers","♙"],["vehicles","Vehicles","▱"],["estimators","Smart Estimator","⌁"],["jobs","Job Orders","⚒"],["history","Job History","◷"],["quotations","Quotations","▤"]] },
-  { group: "Finance", items: [["inventory","Inventory","▣"],["invoices","Invoices & Payments","▧"],["expenses","Expenses","↘"],["accounting","Accounting","◎"]] },
+  { group: "Finance", items: [["invoices","Invoices & Payments","▧"],["expenses","Expenses","↘"],["accounting","Accounting","◎"],["inventory","Inventory Stocks","▣"]] },
   { group: "People & Insights", items: [["staff","Staff Management","♧"],["reports","Reports & Performance","▥"]] },
   { group: "System", items: [["settings","Settings","⚙"]] }
 ];
