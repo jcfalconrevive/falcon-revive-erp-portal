@@ -18,3 +18,6 @@
 
 
 .estimator-work-card:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.25);box-shadow:none}.customer-form-status{margin-top:13px;padding:11px 13px;border-radius:8px;background:#fff6e5;color:#927647;font-size:12px}.customer-form-status.complete{background:#edf6ef;color:#477451}
+
+
+.quotation-reference{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;margin:0 0 14px;border:1px solid #e7dfca;border-radius:10px;background:#fbfaf5}.quotation-reference>div{display:grid;gap:4px}.quotation-reference small{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#8d8061}.quotation-reference b{font-size:19px;letter-spacing:.04em;color:#33443a}.quotation-reference>span{font-size:11px;color:#88877f;text-align:right}@media(max-width:640px){.quotation-reference{align-items:flex-start;flex-direction:column}.quotation-reference>span{text-align:left}}
