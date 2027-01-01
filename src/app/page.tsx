@@ -147,7 +147,7 @@ export default function Home() {
   const paintingTotal=estItems.filter(x=>x.service==="Painting").reduce((n,x)=>n+x.quantity*x.unitPrice,0);
   const polishingTotal=estItems.filter(x=>x.service==="Polishing").reduce((n,x)=>n+x.quantity*x.unitPrice,0);
 
-  const headerActions=<><button className="btn secondary" onClick={()=>notify("Export will be enabled after reports are connected.")}>↓ Export</button><button className="btn primary" onClick={()=>openForm(active==="customers"?"customer":active==="vehicles"?"vehicle":active==="staff"?"staff":active==="expenses"?"expense":active==="inventory"?"inventory":active==="invoices"?"invoice":active==="quotations"?"quotation":active==="jobs"?"job":"generic","New "+activeName.replace(/s$/,""))}>＋ New {active==="estimators"?"Estimate":active==="jobs"?"Job Order":active==="quotations"?"Quotation":active==="invoices"?"Invoice":active==="staff"?"Staff":active==="customers"?"Customer":active==="vehicles"?"Vehicle":active==="inventory"?"Item":active==="expenses"?"Expense":"Record"}</button></>;
+  const headerActions=null;
 
   const renderContent=()=>{
     if(active==="dashboard") return <>
