@@ -30,7 +30,8 @@ function Table({headers,rows,empty="No records found. Add your first record to g
 function Status({children}:{children:string}) { return <span className={"status " + children.toLowerCase().replaceAll(" ","-")}>{children}</span>; }
 
 export default function Home() {
-  const [active,setActive]=useState("dashboard");
+  const [active,setActive]=useState(()=>{if(typeof window==="undefined")return "dashboard";const saved=window.localStorage.getItem("falcon-revive-active-module");return saved&&nav.some(group=>group.items.some(item=>item[0]===saved))?saved:"dashboard";});
+  useEffect(()=>{window.localStorage.setItem("falcon-revive-active-module",active);},[active]);
   const [search,setSearch]=useState("");
   const [showForm,setShowForm]=useState(false);
   const [toast,setToast]=useState("");
