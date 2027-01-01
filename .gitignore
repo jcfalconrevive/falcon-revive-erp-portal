@@ -7,3 +7,5 @@ out
 .dev.vars
 .DS_Store
 *.tsbuildinfo
+# OpenNext Cloudflare build output
+.open-next
