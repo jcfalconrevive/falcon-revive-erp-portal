@@ -117,7 +117,14 @@ export default function Home() {
     const next=quotationSequence+1;
     setQuotationSequence(next);
     window.localStorage.setItem("fr-quotation-sequence-"+quotationYear,String(next));
-    notify(createJob?"Quotation "+reference+" saved. Job Order "+reference+" created and linked.":"Pre-Quotation "+reference+" saved.");
+    if(createJob){
+      setCustomerVehicle({customerName:"",contactNumber:"",email:"",vehicleType:"",make:"",model:"",year:"",plateNumber:"",salesAssigned:""});
+      setService("PDR");setPdrEntries([{id:Date.now(),panel:"",dentCm:"",quantity:"1",unitPrice:""}]);
+      setEstItems([]);setServiceItem("");setServiceQuantity("1");setServiceUnitPrice("");setEditingEstimateId(null);
+      setTechnicianHours("1");setTechnicianMinutes("0");setDiscount("0");setDiscountPercent("0");setPaymentMode("");setQuotationName("");
+      window.localStorage.removeItem("falcon-revive-smart-estimator-draft");
+    }
+    notify(createJob?"Quotation "+reference+" saved. Job Order "+reference+" created and linked. New quotation "+("FR-"+quotationYear+"-"+String(next).padStart(4,"0"))+" is ready.":"Pre-Quotation "+reference+" saved.");
   };
   const openForm=(kind:string,title:string)=>{setModalKind(kind);setModalTitle(title);setFormValues({});setShowForm(true)};
   const saveGeneric=()=>{
