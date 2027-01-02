@@ -96,15 +96,26 @@ export default function HomeClient() {
       try{
         const response=await fetch("/api/erp/records",{cache:"no-store"});
         const result=await response.json();
-        if(!response.ok||!result.ok)throw new Error(result.error||"Supabase load failed");
+        if(!response.ok||!result.ok) {
+          const detail = result.error || result.diagnostic || ("ERP records request failed (HTTP " + response.status + ").");
+          const failure = new Error(detail) as Error & { status?: number };
+          failure.status = response.status;
+          throw failure;
+        }
         if(cancelled)return;
         if(result.payload)apply(result.payload);
         setRecordsReady(true);
       }catch(error){
-        console.error(error);
+        console.error("ERP initial Supabase load failed:",error);
         if(!cancelled){
           setRecordsReady(false);
-          notify("Supabase connection failed. Local saving is disabled. Please check the connection and sign in again.");
+          const failure = error as Error & { status?: number };
+          if(failure.status===401){
+            notify("Your ERP session has expired. Please sign in again.");
+            window.location.assign("/login");
+          }else{
+            notify("Supabase connection failed: " + (failure.message || "Unknown error") + ". Local saving is disabled.");
+          }
         }
       }
     })();
