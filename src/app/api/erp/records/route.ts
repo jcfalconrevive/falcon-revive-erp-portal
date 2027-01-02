@@ -3,24 +3,50 @@ import { createClient } from "@supabase/supabase-js";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const dynamic = "force-dynamic";
-export const runtime = "edge";
 
 function database() {
   const { env } = getCloudflareContext();
   const bindings = env as Record<string, string | undefined>;
-  const url = bindings.SUPABASE_URL;
-  const key = bindings.SUPABASE_SECRET_KEY || bindings.SUPABASE_SERVICE_ROLE_KEY;
+  const url = bindings.SUPABASE_URL || process.env.SUPABASE_URL;
+  const key =
+    bindings.SUPABASE_SECRET_KEY ||
+    bindings.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+
   if (!url || !key) {
-    console.error("ERP database configuration missing:", {
+    console.error("ERP database configuration missing", {
       hasUrl: Boolean(url),
-      hasSecretKey: Boolean(bindings.SUPABASE_SECRET_KEY),
-      hasServiceRoleKey: Boolean(bindings.SUPABASE_SERVICE_ROLE_KEY)
+      hasSecretKey: Boolean(
+        bindings.SUPABASE_SECRET_KEY || process.env.SUPABASE_SECRET_KEY
+      ),
+      hasServiceRoleKey: Boolean(
+        bindings.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+      )
     });
-    throw new Error("Supabase server environment is not configured.");
+    throw new Error("ERP_DATABASE_CONFIG_MISSING");
   }
+
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false }
   });
+}
+
+function errorResponse(error: unknown, operation: "read" | "save") {
+  const message = error instanceof Error ? error.message : "Unknown database error";
+  console.error(`ERP snapshot ${operation} failed:`, error);
+
+  const missingConfig = message === "ERP_DATABASE_CONFIG_MISSING";
+  return NextResponse.json(
+    {
+      ok: false,
+      code: missingConfig ? "DATABASE_CONFIG_MISSING" : "DATABASE_OPERATION_FAILED",
+      error: missingConfig
+        ? "Cloudflare is missing SUPABASE_URL or the Supabase server secret."
+        : "Supabase rejected or could not complete the database request."
+    },
+    { status: 500 }
+  );
 }
 
 export async function GET() {
@@ -31,24 +57,23 @@ export async function GET() {
       .select("payload,updated_at")
       .eq("snapshot_key", "main")
       .maybeSingle();
+
     if (error) throw error;
+
     return NextResponse.json({
       ok: true,
       payload: data?.payload ?? null,
       updatedAt: data?.updated_at ?? null
     });
   } catch (error) {
-    console.error("ERP snapshot read failed:", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to load ERP records from database." },
-      { status: 500 }
-    );
+    return errorResponse(error, "read");
   }
 }
 
 export async function PUT(request: Request) {
   try {
     const body: unknown = await request.json();
+
     if (
       !body ||
       typeof body !== "object" ||
@@ -70,14 +95,11 @@ export async function PUT(request: Request) {
       },
       { onConflict: "snapshot_key" }
     );
+
     if (error) throw error;
 
     return NextResponse.json({ ok: true, savedAt: new Date().toISOString() });
   } catch (error) {
-    console.error("ERP snapshot save failed:", error);
-    return NextResponse.json(
-      { ok: false, error: "Unable to save ERP records to database." },
-      { status: 500 }
-    );
+    return errorResponse(error, "save");
   }
 }
