@@ -36,7 +36,7 @@ function database() {
 }
 
 
-async function authorize(request: NextRequest, db: ReturnType<typeof createClient>) {
+async function authorize(request: NextRequest, db: ReturnType<typeof database>) {
   const token = request.cookies.get("fr_access_token")?.value;
   if (!token) {
     return { ok: false as const, response: NextResponse.json({ ok: false, error: "Please sign in to access ERP records." }, { status: 401 }) };
