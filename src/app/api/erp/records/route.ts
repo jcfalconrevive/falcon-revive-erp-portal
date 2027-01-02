@@ -47,14 +47,17 @@ async function authorize(request: NextRequest, db: ReturnType<typeof createClien
     return { ok: false as const, response: NextResponse.json({ ok: false, error: "Your session is invalid. Please sign in again." }, { status: 401 }) };
   }
 
-  const { data: profile, error: profileError } = await db
+  const { data: profileData, error: profileError } = await db
     .from("user_profiles")
     .select("is_active")
     .eq("user_id", authData.user.id)
     .maybeSingle();
 
   if (profileError) throw profileError;
-  if (!profile || !profile.is_active) {
+  // The untyped Supabase client infers the row as never; validate the
+  // selected field explicitly at this boundary.
+  const profile = profileData as unknown as { is_active: boolean } | null;
+  if (!profile || profile.is_active !== true) {
     return { ok: false as const, response: NextResponse.json({ ok: false, error: "This account is inactive or not authorized." }, { status: 403 }) };
   }
   return { ok: true as const };
