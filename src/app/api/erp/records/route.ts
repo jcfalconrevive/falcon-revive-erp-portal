@@ -44,7 +44,10 @@ function errorResponse(error: unknown, operation: "read" | "save") {
       code: missingConfig ? "DATABASE_CONFIG_MISSING" : "DATABASE_OPERATION_FAILED",
       error: missingConfig
         ? "Cloudflare is missing SUPABASE_URL or the Supabase server secret."
-        : "Supabase rejected or could not complete the database request."
+        : "Supabase rejected or could not complete the database request.",
+      diagnostic: missingConfig
+        ? "Check Worker variables SUPABASE_URL and secret SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)."
+        : message.slice(0, 240)
     },
     { status: 500 }
   );
