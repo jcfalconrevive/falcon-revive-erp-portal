@@ -45,7 +45,19 @@ export async function POST(request: NextRequest) {
   });
 
   // Bootstrap the first Owner account from private Cloudflare variables.
-  if (!signIn.ok && username === bootstrapUser && password === bootstrapPassword) {
+  if (!signIn.ok && username === bootstrapUser && password === bootstrapPassword && linkedProfile?.user_id) {
+    // One-time bootstrap recovery: align the existing Owner Auth password with the
+    // privately configured Cloudflare bootstrap password, then sign in normally.
+    await supabaseRequest(`/auth/v1/admin/users/${encodeURIComponent(linkedProfile.user_id)}`, service, {
+      method: "PUT",
+      body: JSON.stringify({ password, email_confirm: true, app_metadata: { role: "owner" } }),
+    });
+    signIn = await supabaseRequest("/auth/v1/token?grant_type=password", anon, {
+      method: "POST", body: JSON.stringify({ email, password }),
+    });
+  }
+
+  if (!signIn.ok && username === bootstrapUser && password === bootstrapPassword && !linkedProfile?.user_id) {
     const create = await supabaseRequest("/auth/v1/admin/users", service, {
       method: "POST",
       body: JSON.stringify({ email, password, email_confirm: true, app_metadata: { role: "owner" }, user_metadata: { username } }),
