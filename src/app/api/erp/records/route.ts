@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
+// Supabase server client requires the Node.js runtime on Cloudflare OpenNext.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
