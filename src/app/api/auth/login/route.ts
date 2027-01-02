@@ -1,44 +1,73 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const ACCOUNT_DOMAIN = "accounts.falconrevive.internal";
+const accountEmail = (username: string) => `${username.toLowerCase()}@${ACCOUNT_DOMAIN}`;
+
+async function supabaseRequest(path: string, key: string, init: RequestInit = {}) {
+  const base = process.env.SUPABASE_URL;
+  if (!base) throw new Error("SUPABASE_URL is not configured");
+  return fetch(`${base.replace(/\/$/, "")}${path}`, {
+    ...init, headers: { apikey: key, "Content-Type": "application/json", ...(init.headers || {}) }, cache: "no-store",
+  });
+}
 
 export async function POST(request: NextRequest) {
-  const usernameExpected = process.env.ADMIN_USERNAME;
-  const passwordExpected = process.env.ADMIN_PASSWORD;
-  const sessionSecret = process.env.SESSION_SECRET;
-  if (!usernameExpected || !passwordExpected || !sessionSecret) {
-    return NextResponse.json({ error: "Administrator login is not configured." }, { status: 503 });
-  }
+  const url = process.env.SUPABASE_URL;
+  const anon = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const service = process.env.SUPABASE_SECRET_KEY;
+  const bootstrapUser = process.env.ADMIN_USERNAME?.trim().toLowerCase();
+  const bootstrapPassword = process.env.ADMIN_PASSWORD;
+  if (!url || !anon || !service) return NextResponse.json({ error: "Supabase authentication is not configured yet." }, { status: 503 });
 
   let body: { username?: string; password?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-
-  const username = String(body.username ?? "");
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
+  const username = String(body.username ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");
-  const safeEqual = (a: string, b: string) => {
-    const left = Buffer.from(a);
-    const right = Buffer.from(b);
-    return left.length === right.length && timingSafeEqual(left, right);
-  };
-  if (!safeEqual(username, usernameExpected) || !safeEqual(password, passwordExpected)) {
-    return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
+  if (!/^[a-z0-9._-]{3,32}$/.test(username) || password.length < 8 || password.length > 128) {
+    return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
   }
 
-  const expires = Date.now() + 8 * 60 * 60 * 1000;
-  const payload = Buffer.from(JSON.stringify({ role: "admin", exp: expires })).toString("base64url");
-  const signature = createHmac("sha256", sessionSecret).update(payload).digest("base64url");
-  const response = NextResponse.json({ ok: true });
-  response.cookies.set("falcon_admin_session", payload + "." + signature, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires: new Date(expires),
+  const email = accountEmail(username);
+  let signIn = await supabaseRequest("/auth/v1/token?grant_type=password", anon, {
+    method: "POST", body: JSON.stringify({ email, password }),
   });
+
+  // Bootstrap the first Owner account from private Cloudflare variables.
+  if (!signIn.ok && username === bootstrapUser && password === bootstrapPassword) {
+    const create = await supabaseRequest("/auth/v1/admin/users", service, {
+      method: "POST",
+      body: JSON.stringify({ email, password, email_confirm: true, app_metadata: { role: "owner" }, user_metadata: { username } }),
+    });
+    if (create.ok) {
+      const created = await create.json();
+      await supabaseRequest("/rest/v1/user_profiles", service, {
+        method: "POST", headers: { Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify({ user_id: created.id, username, full_name: "Owner", role: "owner", is_active: true }),
+      });
+    }
+    signIn = await supabaseRequest("/auth/v1/token?grant_type=password", anon, {
+      method: "POST", body: JSON.stringify({ email, password }),
+    });
+  }
+
+  if (!signIn.ok) return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
+  const session = await signIn.json();
+  const userId = session.user?.id;
+  if (!userId || !session.access_token || !session.refresh_token) return NextResponse.json({ error: "Unable to establish session." }, { status: 502 });
+
+  const profileResponse = await supabaseRequest(
+    `/rest/v1/user_profiles?user_id=eq.${encodeURIComponent(userId)}&select=role,is_active,username`, service
+  );
+  const profiles = profileResponse.ok ? await profileResponse.json() : [];
+  const profile = profiles[0];
+  if (!profile || !profile.is_active) return NextResponse.json({ error: "This account is inactive or not provisioned." }, { status: 403 });
+
+  const response = NextResponse.json({ ok: true, role: profile.role });
+  const secure = process.env.NODE_ENV === "production";
+  response.cookies.set("fr_access_token", session.access_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: session.expires_in ?? 3600 });
+  response.cookies.set("fr_refresh_token", session.refresh_token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  response.cookies.set("falcon_admin_session", "", { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 0 });
   return response;
 }
