@@ -6,8 +6,9 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function database() {
-  const { env } = await getCloudflareContext({ async: true });
+function database() {
+  // Route handlers run dynamically; use the request-scoped Cloudflare context.
+  const { env } = getCloudflareContext();
   const bindings = env as Record<string, string | undefined>;
   const url = bindings.SUPABASE_URL || process.env.SUPABASE_URL;
   const key =
