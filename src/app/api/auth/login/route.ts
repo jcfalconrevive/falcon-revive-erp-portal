@@ -29,7 +29,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
   }
 
-  const email = accountEmail(username);
+  // Resolve the public username to its linked Supabase Auth email.
+  const profileLookup = await supabaseRequest(
+    `/rest/v1/user_profiles?username=eq.${encodeURIComponent(username)}&select=user_id,auth_email,is_active,role&limit=1`,
+    service
+  );
+  const linkedProfiles = profileLookup.ok ? await profileLookup.json() : [];
+  const linkedProfile = linkedProfiles[0];
+  if (linkedProfile && !linkedProfile.is_active) {
+    return NextResponse.json({ error: "This account is inactive." }, { status: 403 });
+  }
+  const email = linkedProfile?.auth_email || accountEmail(username);
   let signIn = await supabaseRequest("/auth/v1/token?grant_type=password", anon, {
     method: "POST", body: JSON.stringify({ email, password }),
   });
