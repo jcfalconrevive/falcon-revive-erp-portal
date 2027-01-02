@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
@@ -35,6 +35,31 @@ function database() {
   });
 }
 
+
+async function authorize(request: NextRequest, db: ReturnType<typeof createClient>) {
+  const token = request.cookies.get("fr_access_token")?.value;
+  if (!token) {
+    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Please sign in to access ERP records." }, { status: 401 }) };
+  }
+
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData.user) {
+    return { ok: false as const, response: NextResponse.json({ ok: false, error: "Your session is invalid. Please sign in again." }, { status: 401 }) };
+  }
+
+  const { data: profile, error: profileError } = await db
+    .from("user_profiles")
+    .select("is_active")
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+
+  if (profileError) throw profileError;
+  if (!profile || !profile.is_active) {
+    return { ok: false as const, response: NextResponse.json({ ok: false, error: "This account is inactive or not authorized." }, { status: 403 }) };
+  }
+  return { ok: true as const };
+}
+
 function errorResponse(error: unknown, operation: "read" | "save") {
   const message = error instanceof Error ? error.message : "Unknown database error";
   console.error(`ERP snapshot ${operation} failed:`, error);
@@ -55,11 +80,13 @@ function errorResponse(error: unknown, operation: "read" | "save") {
   );
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const db = await database();
+    const auth = await authorize(request, db);
+    if (!auth.ok) return auth.response;
     const { data, error } = await db
-      .from("erp_record_snapshots")
+      .from("erp_record_snapshots"
       .select("payload,updated_at")
       .eq("snapshot_key", "main")
       .maybeSingle();
@@ -76,7 +103,7 @@ export async function GET() {
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   try {
     const body: unknown = await request.json();
 
@@ -93,6 +120,8 @@ export async function PUT(request: Request) {
     }
 
     const db = await database();
+    const auth = await authorize(request, db);
+    if (!auth.ok) return auth.response;
     const { error } = await db.from("erp_record_snapshots").upsert(
       {
         snapshot_key: "main",
@@ -111,7 +140,7 @@ export async function PUT(request: Request) {
 }
 
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const body: unknown = await request.json();
 
@@ -142,6 +171,8 @@ export async function POST(request: Request) {
     }
 
     const db = await database();
+    const auth = await authorize(request, db);
+    if (!auth.ok) return auth.response;
     const { data, error } = await db.rpc("create_job_order_from_estimator", {
       p_payload: payload
     });
