@@ -21,7 +21,11 @@ export default function LoginPage() {
         body: JSON.stringify({ username, password }),
       });
       if (!response.ok) {
-        setError("Invalid username or password.");
+        const result = await response.json().catch(() => ({}));
+        const diagnostic = result?.diagnostic
+          ? "\nDiagnostic: " + JSON.stringify(result.diagnostic)
+          : "";
+        setError((result?.error || "Invalid username or password.") + diagnostic);
         return;
       }
       router.replace("/");
@@ -46,7 +50,7 @@ export default function LoginPage() {
         <label className="login-field">Password
           <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
         </label>
-        {error && <p className="login-error" role="alert">{error}</p>}
+        {error && <p className="login-error" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{error}</p>}
         <button className="login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         <p className="login-footnote">Authorized Falcon Revive users only</p>
       </form>
