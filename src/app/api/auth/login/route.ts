@@ -35,9 +35,13 @@ export async function POST(request: NextRequest) {
   }
 
   // Resolve the public username to its linked Supabase Auth email.
+  // Use a narrowly scoped SECURITY DEFINER RPC for profile lookup.
+  // Direct REST table reads can return 403 when user_profiles has RLS enabled.
   const profileLookup = await supabaseRequest(
-    url!, `/rest/v1/user_profiles?username=eq.${encodeURIComponent(username)}&select=user_id,auth_email,is_active,role&limit=1`,
-    service
+    url!, "/rest/v1/rpc/fr_lookup_login_profile", anon, {
+      method: "POST",
+      body: JSON.stringify({ p_username: username }),
+    }
   );
   const linkedProfiles = profileLookup.ok ? await profileLookup.json() : [];
   const linkedProfile = linkedProfiles[0];
@@ -108,11 +112,17 @@ export async function POST(request: NextRequest) {
   if (!userId || !session.access_token || !session.refresh_token) return NextResponse.json({ error: "Unable to establish session." }, { status: 502 });
 
   const profileResponse = await supabaseRequest(
-    url!, `/rest/v1/user_profiles?user_id=eq.${encodeURIComponent(userId)}&select=role,is_active,username`, service
+    url!, "/rest/v1/rpc/fr_lookup_login_profile", anon, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ p_username: username }),
+    }
   );
   const profiles = profileResponse.ok ? await profileResponse.json() : [];
   const profile = profiles[0];
-  if (!profile || !profile.is_active) return NextResponse.json({ error: "This account is inactive or not provisioned." }, { status: 403 });
+  if (!profile || profile.user_id !== userId || !profile.is_active) {
+    return NextResponse.json({ error: "This account is inactive or not provisioned." }, { status: 403 });
+  }
 
   const response = NextResponse.json({ ok: true, role: profile.role });
   const secure = env.NODE_ENV === "production";
