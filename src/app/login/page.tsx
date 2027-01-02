@@ -39,7 +39,7 @@ export default function LoginPage() {
         <div className="login-mark">FR</div>
         <p className="login-eyebrow">FALCON REVIVE</p>
         <h1>ERP Portal</h1>
-        <p className="login-subtitle">Administrator sign in</p>
+        <p className="login-subtitle">Secure sign in</p>
         <label className="login-field">Username
           <input autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} required />
         </label>
@@ -48,7 +48,7 @@ export default function LoginPage() {
         </label>
         {error && <p className="login-error" role="alert">{error}</p>}
         <button className="login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-        <p className="login-footnote">Authorized administrator access only</p>
+        <p className="login-footnote">Authorized Falcon Revive users only</p>
       </form>
     </main>
   );
