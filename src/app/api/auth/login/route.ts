@@ -13,7 +13,7 @@ function runtimeEnv() {
 
 async function supabaseRequest(base: string, path: string, key: string, init: RequestInit = {}) {
   return fetch(`${base.replace(/\/$/, "")}${path}`, {
-    ...init, headers: { apikey: key, "Content-Type": "application/json", ...(init.headers || {}) }, cache: "no-store",
+    ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers || {}) }, cache: "no-store",
   });
 }
 
