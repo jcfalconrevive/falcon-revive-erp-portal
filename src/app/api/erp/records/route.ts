@@ -18,6 +18,10 @@ function database() {
     process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !key) {
+    const missing = [
+      !url ? "SUPABASE_URL" : null,
+      !key ? "SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)" : null
+    ].filter(Boolean);
     console.error("ERP database configuration missing", {
       hasUrl: Boolean(url),
       hasSecretKey: Boolean(
@@ -25,9 +29,10 @@ function database() {
       ),
       hasServiceRoleKey: Boolean(
         bindings.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
-      )
+      ),
+      source: "Cloudflare Worker bindings / process.env"
     });
-    throw new Error("ERP_DATABASE_CONFIG_MISSING");
+    throw new Error("ERP_DATABASE_CONFIG_MISSING:" + missing.join(", "));
   }
 
   return createClient(url, key, {
@@ -67,16 +72,19 @@ function errorResponse(error: unknown, operation: "read" | "save") {
   const message = error instanceof Error ? error.message : "Unknown database error";
   console.error(`ERP snapshot ${operation} failed:`, error);
 
-  const missingConfig = message === "ERP_DATABASE_CONFIG_MISSING";
+  const missingConfig = message.startsWith("ERP_DATABASE_CONFIG_MISSING");
+  const missingDetails = missingConfig
+    ? message.slice("ERP_DATABASE_CONFIG_MISSING:".length)
+    : "";
   return NextResponse.json(
     {
       ok: false,
       code: missingConfig ? "DATABASE_CONFIG_MISSING" : "DATABASE_OPERATION_FAILED",
       error: missingConfig
-        ? "Cloudflare is missing SUPABASE_URL or the Supabase server secret."
+        ? "Cloudflare cannot read: " + (missingDetails || "Supabase server configuration")
         : "Supabase rejected or could not complete the database request.",
       diagnostic: missingConfig
-        ? "Check Worker variables SUPABASE_URL and secret SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)."
+        ? "Check the Production Worker binding and encrypted secret. No secret value is logged or returned."
         : message.slice(0, 240)
     },
     { status: 500 }
