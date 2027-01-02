@@ -5,8 +5,8 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function database() {
-  const { env } = getCloudflareContext();
+async function database() {
+  const { env } = await getCloudflareContext({ async: true });
   const bindings = env as Record<string, string | undefined>;
   const url = bindings.SUPABASE_URL || process.env.SUPABASE_URL;
   const key =
@@ -52,7 +52,7 @@ function errorResponse(error: unknown, operation: "read" | "save") {
 
 export async function GET() {
   try {
-    const db = database();
+    const db = await database();
     const { data, error } = await db
       .from("erp_record_snapshots")
       .select("payload,updated_at")
@@ -87,7 +87,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const db = database();
+    const db = await database();
     const { error } = await db.from("erp_record_snapshots").upsert(
       {
         snapshot_key: "main",
