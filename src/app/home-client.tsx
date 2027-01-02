@@ -30,8 +30,7 @@ function Table({headers,rows,empty="No records found. Add your first record to g
 function Status({children}:{children:string}) { return <span className={"status " + children.toLowerCase().replaceAll(" ","-")}>{children}</span>; }
 
 export default function HomeClient() {
-  const [active,setActive]=useState(()=>{if(typeof window==="undefined")return "dashboard";const saved=window.localStorage.getItem("falcon-revive-active-module");return saved&&nav.some(group=>group.items.some(item=>item[0]===saved))?saved:"dashboard";});
-  useEffect(()=>{window.localStorage.setItem("falcon-revive-active-module",active);},[active]);
+  const [active,setActive]=useState("dashboard");
   const [search,setSearch]=useState("");
   const [showForm,setShowForm]=useState(false);
   const [toast,setToast]=useState("");
@@ -62,7 +61,7 @@ export default function HomeClient() {
   const [discountPercent,setDiscountPercent]=useState("0");
   const [paymentMode,setPaymentMode]=useState("");
   const [quotationName,setQuotationName]=useState("");
-  const [quotationSequence,setQuotationSequence]=useState(()=>{const year=new Date().getFullYear();if(typeof window==="undefined")return 1;const saved=Number(window.localStorage.getItem("fr-quotation-sequence-"+year));return Number.isInteger(saved)&&saved>0?saved:1;});
+  const [quotationSequence,setQuotationSequence]=useState(1);
   const quotationYear=new Date().getFullYear();
   const quotationReference="FR-"+quotationYear+"-"+String(quotationSequence).padStart(4,"0");
   const [quotationRows,setQuotationRows]=useState<Row[]>([]);
@@ -74,7 +73,61 @@ export default function HomeClient() {
   const [inventoryRows,setInventoryRows]=useState<Row[]>([]);
   const [invoiceRows,setInvoiceRows]=useState<Row[]>([]);
   const [recordsReady,setRecordsReady]=useState(false);
-  useEffect(()=>{let cancelled=false;const apply=(saved:unknown)=>{if(!saved||typeof saved!=="object")return;const data=saved as Record<string,unknown>;if(Array.isArray(data.customers))setCustomers(data.customers as Row[]);if(Array.isArray(data.vehicles))setVehicles(data.vehicles as Row[]);if(Array.isArray(data.staff))setStaff(data.staff as Row[]);if(Array.isArray(data.quotations))setQuotationRows(data.quotations as Row[]);if(Array.isArray(data.jobs))setJobRows(data.jobs as Row[]);if(Array.isArray(data.expenses))setExpenseRows(data.expenses as Row[]);if(Array.isArray(data.inventory))setInventoryRows(data.inventory as Row[]);if(Array.isArray(data.invoices))setInvoiceRows(data.invoices as Row[]);const refs=[...(Array.isArray(data.quotations)?data.quotations as Row[]:[]),...(Array.isArray(data.jobs)?data.jobs as Row[]:[])].map((r:Row)=>Number(String(r.id).match(/-(\\d{4})$/)?.[1]||0));if(refs.length){const next=Math.max(...refs)+1;setQuotationSequence(next);}};(async()=>{let local:unknown=null;try{const raw=window.localStorage.getItem("falcon-revive-erp-records");if(raw)local=JSON.parse(raw);}catch{notify("Local backup could not be read.");}try{const response=await fetch("/api/erp/records",{cache:"no-store"});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||"Database load failed");if(cancelled)return;if(result.payload){apply(result.payload);window.localStorage.setItem("falcon-revive-erp-records",JSON.stringify(result.payload));}else if(local){apply(local);await fetch("/api/erp/records",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(local)});} }catch(error){console.error(error);if(local)apply(local);notify("Supabase unavailable. Using this device's backup until connection is restored.");}if(!cancelled)setRecordsReady(true);})();return()=>{cancelled=true;};},[]);useEffect(()=>{if(!recordsReady)return;const snapshot={customers,vehicles,staff,quotations:quotationRows,jobs:jobRows,expenses:expenseRows,inventory:inventoryRows,invoices:invoiceRows};window.localStorage.setItem("falcon-revive-erp-records",JSON.stringify(snapshot));const timer=window.setTimeout(()=>{fetch("/api/erp/records",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot)}).then(async response=>{if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Database save failed");}}).catch(error=>{console.error(error);notify("Cloud save failed. Your local backup is still on this device.");});},500);return()=>window.clearTimeout(timer);},[recordsReady,customers,vehicles,staff,quotationRows,jobRows,expenseRows,inventoryRows,invoiceRows]);
+  useEffect(()=>{
+    let cancelled=false;
+    const apply=(saved:unknown)=>{
+      if(!saved||typeof saved!=="object")return;
+      const data=saved as Record<string,unknown>;
+      if(Array.isArray(data.customers))setCustomers(data.customers as Row[]);
+      if(Array.isArray(data.vehicles))setVehicles(data.vehicles as Row[]);
+      if(Array.isArray(data.staff))setStaff(data.staff as Row[]);
+      if(Array.isArray(data.quotations))setQuotationRows(data.quotations as Row[]);
+      if(Array.isArray(data.jobs))setJobRows(data.jobs as Row[]);
+      if(Array.isArray(data.expenses))setExpenseRows(data.expenses as Row[]);
+      if(Array.isArray(data.inventory))setInventoryRows(data.inventory as Row[]);
+      if(Array.isArray(data.invoices))setInvoiceRows(data.invoices as Row[]);
+      const refs=[
+        ...(Array.isArray(data.quotations)?data.quotations as Row[]:[]),
+        ...(Array.isArray(data.jobs)?data.jobs as Row[]:[])
+      ].map((r:Row)=>Number(String(r.id).match(/-(\\d{4})$/)?.[1]||0));
+      if(refs.length)setQuotationSequence(Math.max(...refs)+1);
+    };
+    (async()=>{
+      try{
+        const response=await fetch("/api/erp/records",{cache:"no-store"});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||"Supabase load failed");
+        if(cancelled)return;
+        if(result.payload)apply(result.payload);
+        setRecordsReady(true);
+      }catch(error){
+        console.error(error);
+        if(!cancelled){
+          setRecordsReady(false);
+          notify("Supabase connection failed. Local saving is disabled. Please check the connection and sign in again.");
+        }
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[]);
+  useEffect(()=>{
+    if(!recordsReady)return;
+    const snapshot={customers,vehicles,staff,quotations:quotationRows,jobs:jobRows,expenses:expenseRows,inventory:inventoryRows,invoices:invoiceRows};
+    const timer=window.setTimeout(()=>{
+      fetch("/api/erp/records",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(snapshot)
+      }).then(async response=>{
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||!result.ok)throw new Error(result.error||"Supabase save failed");
+      }).catch(error=>{
+        console.error(error);
+        notify("Supabase save failed. Changes are not backed up locally.");
+      });
+    },500);
+    return()=>window.clearTimeout(timer);
+  },[recordsReady,customers,vehicles,staff,quotationRows,jobRows,expenseRows,inventoryRows,invoiceRows]);
   const [modalTitle,setModalTitle]=useState("");
   const [modalKind,setModalKind]=useState("");
   const [formValues,setFormValues]=useState<Record<string,string>>({});
@@ -94,7 +147,6 @@ export default function HomeClient() {
       setQuotationRows(old=>old.some(x=>x.id===reference)?old:[...old,quote]);
       const next=quotationSequence+1;
       setQuotationSequence(next);
-      window.localStorage.setItem("fr-quotation-sequence-"+quotationYear,String(next));
       notify("Pre-Quotation "+reference+" saved.");
       return;
     }
@@ -149,7 +201,6 @@ export default function HomeClient() {
 
       const next=quotationSequence+1;
       setQuotationSequence(next);
-      window.localStorage.setItem("fr-quotation-sequence-"+quotationYear,String(next));
       setCustomerVehicle({customerName:"",contactNumber:"",email:"",vehicleType:"",make:"",model:"",year:"",plateNumber:"",salesAssigned:""});
       setService("PDR");setPdrEntries([{id:Date.now(),panel:"",dentCm:"",quantity:"1",unitPrice:""}]);
       setEstItems([]);setServiceItem("");setServiceQuantity("1");setServiceUnitPrice("");setEditingEstimateId(null);
