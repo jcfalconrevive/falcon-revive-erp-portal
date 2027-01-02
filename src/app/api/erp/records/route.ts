@@ -182,7 +182,88 @@ export async function POST(request: NextRequest) {
       throw new Error("The database did not return the created job order.");
     }
 
-    return NextResponse.json({ ok: true, record: data });
+    const record = data as Record<string, unknown>;
+    const reference = String(payload.reference);
+    const customer = payload.customer as Record<string, unknown>;
+    const vehicle = payload.vehicle as Record<string, unknown>;
+    const items = payload.items as Array<Record<string, unknown>>;
+    const customerId = String(record.customerId);
+    const vehicleId = String(record.vehicleId);
+    const jobOrderId = String(record.jobOrderId);
+    const invoiceNumber = String(record.invoiceNumber || ("DRAFT-" + reference));
+    const customerName = String(customer.name || "");
+    const phone = String(customer.phone || "");
+    const make = String(vehicle.make || "");
+    const model = String(vehicle.model || "");
+    const year = String(vehicle.year || "");
+    const plate = String(vehicle.plate || "");
+    const totalAmount = Number(payload.totalAmount || 0);
+    const { data: snapshotData, error: snapshotReadError } = await db
+      .from("erp_record_snapshots")
+      .select("payload")
+      .eq("snapshot_key", "main")
+      .maybeSingle();
+    if (snapshotReadError) throw snapshotReadError;
+
+    const snapshotPayload: Record<string, unknown> =
+      snapshotData?.payload && typeof snapshotData.payload === "object"
+        ? { ...(snapshotData.payload as Record<string, unknown>) }
+        : {};
+    const mergeRow = (key: string, row: Record<string, unknown>) => {
+      const rows = Array.isArray(snapshotPayload[key])
+        ? (snapshotPayload[key] as Array<Record<string, unknown>>)
+        : [];
+      const index = rows.findIndex((item) => item.id === row.id);
+      if (index < 0) {
+        snapshotPayload[key] = [...rows, row];
+      } else {
+        const current = rows[index];
+        const quotationReferences = Array.from(new Set([
+          ...(Array.isArray(current.quotationReferences) ? current.quotationReferences as string[] : []),
+          ...(Array.isArray(row.quotationReferences) ? row.quotationReferences as string[] : [])
+        ]));
+        snapshotPayload[key] = rows.map((item, itemIndex) =>
+          itemIndex === index ? { ...current, ...row, quotationReferences } : item
+        );
+      }
+    };
+
+    mergeRow("customers", {
+      id: customerId, name: customerName, detail: phone, phone,
+      status: "Active", quotationReferences: [reference]
+    });
+    mergeRow("vehicles", {
+      id: vehicleId, name: [make, model].filter(Boolean).join(" "),
+      detail: plate + " · " + year, owner: customerName, customerId,
+      make, model, year, plate, category: String(vehicle.bodyType || ""),
+      status: "Active", quotationReferences: [reference]
+    });
+    mergeRow("quotations", {
+      id: reference, name: customerName,
+      detail: customerName + " · " + make + " " + model + " " + year + " · " + plate,
+      status: "Accepted", amount: totalAmount.toFixed(2), phone,
+      make, model, year, plate, category: String(vehicle.bodyType || ""),
+      sales: String(payload.salesAssigned || "")
+    });
+    mergeRow("jobs", {
+      id: reference,
+      name: customerName + " · " + make + " " + model + " " + year + " · " + plate,
+      detail: items.map((item) => String(item.service || "") + " · " + String(item.description || "")).join(", "),
+      sales: String(payload.salesAssigned || ""), technician: "",
+      status: "Open", amount: totalAmount.toFixed(2), elapsedSeconds: 0
+    });
+    mergeRow("invoices", {
+      id: invoiceNumber, name: customerName, detail: new Date().toISOString().slice(0, 10),
+      status: "Draft", amount: totalAmount.toFixed(2), jobOrderId
+    });
+
+    const { error: snapshotWriteError } = await db.from("erp_record_snapshots").upsert(
+      { snapshot_key: "main", payload: snapshotPayload, updated_at: new Date().toISOString() },
+      { onConflict: "snapshot_key" }
+    );
+    if (snapshotWriteError) throw snapshotWriteError;
+
+    return NextResponse.json({ ok: true, record });
   } catch (error) {
     return errorResponse(error, "save");
   }
