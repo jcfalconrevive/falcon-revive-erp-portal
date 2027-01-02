@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
     const auth = await authorize(request, db);
     if (!auth.ok) return auth.response;
     const { data, error } = await db
-      .from("erp_record_snapshots"
+      .from("erp_record_snapshots")
       .select("payload,updated_at")
       .eq("snapshot_key", "main")
       .maybeSingle();
