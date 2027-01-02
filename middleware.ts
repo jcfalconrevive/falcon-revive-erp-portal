@@ -1,9 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/login") || pathname.startsWith("/api/auth/")) return NextResponse.next();
-  if (!request.cookies.get("fr_access_token")?.value) return NextResponse.redirect(new URL("/login", request.url));
+// Temporary: login protection disabled at the owner's request.
+export function middleware() {
   return NextResponse.next();
 }
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
