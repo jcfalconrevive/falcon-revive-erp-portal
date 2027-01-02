@@ -109,3 +109,50 @@ export async function PUT(request: Request) {
     return errorResponse(error, "save");
   }
 }
+
+
+export async function POST(request: Request) {
+  try {
+    const body: unknown = await request.json();
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      JSON.stringify(body).length > 250_000
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid or oversized job order request." },
+        { status: 400 }
+      );
+    }
+
+    const payload = body as Record<string, unknown>;
+    if (
+      typeof payload.reference !== "string" ||
+      !payload.customer ||
+      !payload.vehicle ||
+      !Array.isArray(payload.items) ||
+      payload.items.length === 0
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "A reference, customer, vehicle and estimator items are required." },
+        { status: 400 }
+      );
+    }
+
+    const db = await database();
+    const { data, error } = await db.rpc("create_job_order_from_estimator", {
+      p_payload: payload
+    });
+
+    if (error) throw error;
+    if (!data || typeof data !== "object") {
+      throw new Error("The database did not return the created job order.");
+    }
+
+    return NextResponse.json({ ok: true, record: data });
+  } catch (error) {
+    return errorResponse(error, "save");
+  }
+}
