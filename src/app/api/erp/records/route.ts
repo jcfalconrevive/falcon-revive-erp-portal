@@ -32,7 +32,14 @@ function database() {
       ),
       source: "Cloudflare Worker bindings / process.env"
     });
-    throw new Error("ERP_DATABASE_CONFIG_MISSING:" + missing.join(", "));
+    throw new Error(
+      "ERP_DATABASE_CONFIG_MISSING:" +
+      missing.join(", ") +
+      "; binding secret=" + Boolean(bindings.SUPABASE_SECRET_KEY) +
+      "; binding service-role=" + Boolean(bindings.SUPABASE_SERVICE_ROLE_KEY) +
+      "; process secret=" + Boolean(process.env.SUPABASE_SECRET_KEY) +
+      "; process service-role=" + Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+    );
   }
 
   return createClient(url, key, {
